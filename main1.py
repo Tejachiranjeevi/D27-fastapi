@@ -38,6 +38,10 @@ def get_connection():
     )
 
     return connection
+
+
+
+
 # connection = get_connection()
 # cursor = connection.cursor()
 

@@ -111,11 +111,13 @@
 
 
 
-
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, UploadFile, File, Form
 from psycopg2.extras import RealDictCursor
 from main1 import get_connection
 from pyd import Emp_model, update_emp
+
+import cloudinary.uploader
+import cloud
 
 app = FastAPI()
 
@@ -161,66 +163,128 @@ def get_single_emp(emp_id: int):
 
 
 # POST - INSERT
+# @app.post("/created_new_data")
+# POST - INSERT EMPLOYEE WITH IMAGE
+
 @app.post("/created_new_data")
-def add_users(emp: Emp_model):
+def add_users(
+    emp_id: int = Form(...),
+    name: str = Form(...),
+    salary: float = Form(...),
+    dep: str = Form(...),
+    mobile: str = Form(...),
+    file: UploadFile = File(...)
+):
+    emp = Emp_model(
+        emp_id=emp_id,
+        name=name,
+        salary=salary,
+        dep=dep,
+        mobile=mobile
+    )
     connection = get_connection()
+
     try:
+        result = cloudinary.uploader.upload(
+            file.file,
+            folder="employees"
+        )
+        image_url = result["secure_url"]
+        print("Cloudinary Result:", result)
+        print("Image URL:", image_url)
         cursor = connection.cursor()
         cursor.execute(
             """
-            INSERT INTO emp (emp_id, name, salary, dep, mobile)
-            VALUES (%s, %s, %s, %s, %s)
+            INSERT INTO emp
+            (emp_id, name, salary, dep, mobile, image_url)
+            VALUES (%s, %s, %s, %s, %s, %s)
             """,
-            (emp.emp_id, emp.name, emp.salary, emp.dep, emp.mobile)
+            (
+                emp.emp_id,
+                emp.name,
+                emp.salary,
+                emp.dep,
+                emp.mobile,
+                image_url
+            )
         )
         connection.commit()
         cursor.close()
-        return {"msg": "Employee added successfully"}
+        return {
+            "msg": "Employee added successfully",
+            "image_url": image_url
+        }
     except Exception:
         connection.rollback()
         raise
+
     finally:
         connection.close()
+        file.file.close()
 
 
 # PATCH - PARTIAL UPDATE
-@app.patch("/update_dt")
-def update_all_details(emp: update_emp):
-    emp_data = emp.model_dump(exclude_unset=True)
+# PATCH - PARTIAL UPDATE WITH IMAGE
 
+@app.patch("/update_dt")
+def update_all_details(
+    emp_id: int = Form(...),
+    name: str = Form(None),
+    salary: float = Form(None),
+    dep: str = Form(None),
+    mobile: str = Form(None),
+    file: UploadFile = File(None)
+):
     connection = get_connection()
     try:
         cursor = connection.cursor()
+        image_url = None
+
+        # Upload image if provided
+        if file is not None:
+            result = cloudinary.uploader.upload(
+                file.file,
+                folder="employees"
+            )
+            image_url = result["secure_url"]
 
         cursor.execute(
             """
             UPDATE emp
-            SET name=COALESCE(%s, name),
-                salary=COALESCE(%s, salary),
-                dep=COALESCE(%s, dep),
-                mobile=COALESCE(%s, mobile)
-            WHERE emp_id=%s
+            SET name = COALESCE(%s, name),
+                salary = COALESCE(%s, salary),
+                dep = COALESCE(%s, dep),
+                mobile = COALESCE(%s, mobile),
+                image_url = COALESCE(%s, image_url)
+            WHERE emp_id = %s
             """,
             (
-                emp_data.get("name"),
-                emp_data.get("salary"),
-                emp_data.get("dep"),
-                emp_data.get("mobile"),
-                emp_data["emp_id"]
+                name,
+                salary,
+                dep,
+                mobile,
+                image_url,
+                emp_id
             )
         )
-
         if cursor.rowcount == 0:
-            raise HTTPException(status_code=404, detail="Employee not found")
-
+            raise HTTPException(
+                status_code=404,
+                detail="Employee not found"
+            )
         connection.commit()
         cursor.close()
-        return {"msg": "Employee updated successfully"}
+        return {
+            "msg": "Employee details updated successfully"
+        }
     except Exception:
         connection.rollback()
         raise
+
     finally:
         connection.close()
+        if file is not None:
+            file.file.close()
 
 
 # PUT - COMPLETE UPDATE
@@ -256,6 +320,7 @@ def update_det(emp: Emp_model):
 @app.delete("/delete_emp/{emp_id}")
 def delete_emp(emp_id: int):
     connection = get_connection()
+    cursor=None
     try:
         cursor = connection.cursor()
 
@@ -274,4 +339,8 @@ def delete_emp(emp_id: int):
         connection.rollback()
         raise
     finally:
+        if cursor is not None:
+            cursor.close()
+
         connection.close()
+
