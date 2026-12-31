@@ -124,7 +124,7 @@ app = FastAPI()
 
 @app.get("/")
 def index():
-    return {"msg": "Welcome to FastAPI PostgreSQL"}
+    return {"msg": "Hello Welcome to FastAPI PostgreSQL"}
 
 
 # GET ALL EMPLOYEES
