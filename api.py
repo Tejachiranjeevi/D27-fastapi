@@ -190,8 +190,6 @@ def add_users(
             folder="employees"
         )
         image_url = result["secure_url"]
-        print("Cloudinary Result:", result)
-        print("Image URL:", image_url)
         cursor = connection.cursor()
         cursor.execute(
             """
